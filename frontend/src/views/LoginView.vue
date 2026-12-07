@@ -62,6 +62,7 @@
         </label>
 
         <p v-if="expired && !errorMsg" class="form-note">{{ t('loginExtra.expired') }}</p>
+        <p v-if="verified && !errorMsg" class="form-note">Email tasdiqlandi. Endi tizimga kiring.</p>
         <p v-if="errorMsg" class="form-err">{{ errorMsg }}</p>
 
         <button class="btn btn-primary submit" type="submit" :disabled="busy">
@@ -103,6 +104,7 @@ const router = useRouter()
 
 const mode = ref(route.name === 'register' ? 'register' : 'login')
 const expired = ref(route.query.expired === '1')
+const verified = ref(route.query.verified === '1')
 const busy = ref(false)
 const errorMsg = ref('')
 const form = reactive({ name: '', email: '', password: '' })

@@ -13,6 +13,7 @@ const routes = [
   { path: '/envelopes', name: 'envelopes', component: () => import('./views/EnvelopesView.vue') },
   { path: '/account', name: 'account', component: () => import('./views/ProfileView.vue') },
   { path: '/auth', name: 'auth', component: () => import('./views/AuthView.vue') },
+  { path: '/verify-email', name: 'verify-email', component: () => import('./views/VerifyEmailView.vue') },
   { path: '/enter', name: 'enter', component: () => import('./views/EnterView.vue') },
   { path: '/i/:code', name: 'invitation', component: () => import('./views/InvitationView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },

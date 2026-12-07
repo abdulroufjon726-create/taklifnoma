@@ -45,3 +45,16 @@ services:
       # Login'dan keyin qaytadigan frontend (bo'sh bo'lsa brauzer origin'i ishlatiladi)
       # - key: FRONTEND_URL
       #   value: https://taklifnoma-007.vercel.app
+      # Email tasdiqlash (ixtiyoriy; sozlanmasa email konsolga chiqadi — prod'da SMTP kerak)
+      # - key: EMAIL_BACKEND
+      #   value: django.core.mail.backends.smtp.EmailBackend
+      # - key: EMAIL_HOST
+      #   value: smtp.example.com
+      # - key: EMAIL_PORT
+      #   value: "587"
+      # - key: EMAIL_HOST_USER
+      #   value: user@example.com
+      # - key: EMAIL_HOST_PASSWORD
+      #   value: xxxx
+      # - key: DEFAULT_FROM_EMAIL
+      #   value: noreply@taklifnoma.uz

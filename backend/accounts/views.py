@@ -11,6 +11,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.core import signing
 from django.db.models import Q
+from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
 from django.utils import timezone
 from django.urls import reverse
@@ -20,7 +21,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .auth import token_from_request, user_from_request
-from .models import AuthToken, LoginAttempt
+from .models import AuthToken, EmailVerification, LoginAttempt
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ def _user_payload(user) -> dict:
         "last_name": user.last_name,
         "invitations": user.invitations.count(),
         "has_password": user.has_usable_password(),
+        "email_verified": EmailVerification.is_verified(user),
     }
 
 
@@ -194,6 +196,9 @@ def google_callback(request):
     user.last_name = (info.get("family_name") or "")[:150]
     user.is_active = True
     user.save()
+
+    # Google email'ni o'zi tasdiqlagan — hisob tasdiqlangan deb belgilaymiz
+    EmailVerification.mark_verified(user)
 
     # Google qaytishi oddiy navigatsiya — brauzer sarlavha yubormaydi, shuning
     # uchun yangi token beriladi (eski tokenlar LRU bo'yicha tozalanadi).
@@ -330,6 +335,12 @@ def register(request):
         last_name=(parts[1] if len(parts) > 1 else "")[:150],
     )
     AuthToken.purge_expired()
+    # Email tasdiqlash havolasini yuboramiz (xato bo'lsa ham ro'yxatdan o'tish muvaffaqiyatli)
+    try:
+        ev = EmailVerification.issue(user)
+        _send_verification_email(user, ev.token, request)
+    except Exception:
+        logger.exception("Tasdiqlash emailini yuborishda xato")
     return Response(_auth_payload(user, request), status=status.HTTP_201_CREATED)
 
 
@@ -364,6 +375,84 @@ def password_login(request):
     return Response(_auth_payload(user, request))
 
 
+def _frontend_base_for_email(request) -> str:
+    """Tasdiqlash havolasi uchun frontend manzili."""
+    configured = os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    origin = request.META.get("HTTP_ORIGIN") or request.META.get("HTTP_REFERER") or ""
+    checked = _allowed_origin(origin)
+    if checked:
+        return checked
+    # Lokal dev: frontend Vite porti
+    host = (request.get_host() or "").split(":")[0]
+    if host in ("localhost", "127.0.0.1", "[::1]"):
+        return "http://localhost:5173"
+    return ""
+
+
+def _send_verification_email(user, token, request=None):
+    base = _frontend_base_for_email(request) if request else os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
+    if not base:
+        base = "http://localhost:5173"
+    link = f"{base}/verify-email?token={token}"
+    subject = "Taklifnoma — email manzilingizni tasdiqlang"
+    body = (
+        f"Salom {user.first_name or user.email},\n\n"
+        f"Taklifnoma hisobingizni tasdiqlash uchun quyidagi havolani bosing:\n"
+        f"{link}\n\n"
+        f"Havola 48 soat amal qiladi. Agar siz ro'yxatdan o'tmagan bo'lsangiz, "
+        f"bu xatni e'tiborsiz qoldiring.\n"
+    )
+    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@taklifnoma.uz")
+    send_mail(subject, body, from_email, [user.email], fail_silently=False)
+    logger.info("Tasdiqlash emaili yuborildi: %s -> %s", user.email, link)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def verify_email(request):
+    """Email tasdiqlash havolasi orqali kelgan tokenni tekshiradi."""
+    token_value = str(request.data.get("token", "") or request.GET.get("token", "")).strip()
+    if not token_value:
+        return Response(
+            {"code": "missing_token", "detail": "Token kiritilmagan."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    user = EmailVerification.verify(token_value)
+    if not user:
+        return Response(
+            {"code": "invalid_or_expired", "detail": "Havola noto'g'ri yoki muddati o'tgan."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return Response({"ok": True, "email": user.email, "email_verified": True})
+
+
+@api_view(["POST"])
+def resend_verification(request):
+    """Kirgan foydalanuvchiga tasdiqlash emailini qayta yuboradi."""
+    user = user_from_request(request)
+    if not user:
+        return Response(
+            {"code": "unauthorized", "detail": "Kirish talab qilinadi."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    if EmailVerification.is_verified(user):
+        return Response({"ok": True, "already_verified": True})
+    ev = EmailVerification.issue(user)
+    try:
+        _send_verification_email(user, ev.token, request)
+    except Exception:
+        logger.exception("Tasdiqlash emailini qayta yuborishda xato")
+        return Response(
+            {"code": "send_failed", "detail": "Email yuborishda xato. Keyinroq urinib ko'ring."},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+    return Response({"ok": True})
+
+
 # DRF scoped rate limits (brute-force va spam'ga qarshi)
 register.throttle_scope = "register"
 password_login.throttle_scope = "login"
+verify_email.throttle_scope = "verify"
+resend_verification.throttle_scope = "resend"

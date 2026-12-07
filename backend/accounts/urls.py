@@ -11,4 +11,6 @@ urlpatterns = [
     path("auth/logout/", views.logout, name="auth-logout"),
     path("auth/password/", views.set_password, name="auth-password"),
     path("auth/config/", views.auth_config, name="auth-config"),
+    path("auth/verify-email/", views.verify_email, name="verify-email"),
+    path("auth/resend-verification/", views.resend_verification, name="resend-verification"),
 ]

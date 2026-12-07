@@ -154,6 +154,44 @@ export function registerAccount(name, email, password) {
 }
 
 /** Google bilan kirgan hisobga parol o'rnatish (keyin email bilan ham kirish mumkin). */
+export async function verifyEmail(token) {
+  const res = await fetch(`${API_BASE}/api/auth/verify-email/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+    cache: 'no-store',
+  })
+  const data = await readJson(res)
+  if (!res.ok) {
+    const err = new Error((data && data.detail) || 'verify failed')
+    err.code = (data && data.code) || 'default'
+    err.status = res.status
+    throw err
+  }
+  // Refresh user if logged in
+  if (auth.token) await loadMe()
+  return data
+}
+
+export async function resendVerification() {
+  const res = await fetch(`${API_BASE}/api/auth/resend-verification/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${auth.token}`,
+    },
+    cache: 'no-store',
+  })
+  const data = await readJson(res)
+  if (!res.ok) {
+    const err = new Error((data && data.detail) || 'resend failed')
+    err.code = (data && data.code) || 'default'
+    err.status = res.status
+    throw err
+  }
+  return data
+}
+
 export async function setPassword(password) {
   const res = await fetch(`${API_BASE}/api/auth/password/`, {
     method: 'POST',

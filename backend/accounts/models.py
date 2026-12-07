@@ -78,6 +78,58 @@ class AuthToken(models.Model):
         return deleted
 
 
+class EmailVerification(models.Model):
+    """Email manzilni tasdiqlash uchun bir martalik token.
+
+    Ro'yxatdan o'tganda yaratiladi va foydalanuvchiga havola yuboriladi.
+    Havola bosilganda `used_at` to'ldiriladi — shundan keyin email
+    tasdiqlangan hisoblanadi. Google orqali kirganlar avtomatik
+    tasdiqlangan deb belgilanadi.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="email_verifications")
+    token = models.CharField(max_length=64, unique=True, default=generate_token, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.token[:6]}…"
+
+    @property
+    def expired(self) -> bool:
+        # Havola 48 soat amal qiladi
+        return self.created_at < timezone.now() - timedelta(hours=48)
+
+    @classmethod
+    def issue(cls, user):
+        # Eski ishlatilmagan tokenlarni o'chiramiz (spam oldini olish)
+        cls.objects.filter(user=user, used_at__isnull=True).delete()
+        return cls.objects.create(user=user)
+
+    @classmethod
+    def verify(cls, token_value: str):
+        """Tokenni tekshiradi va tasdiqlaydi. Muvaffaqiyatli bo'lsa User qaytaradi."""
+        ev = cls.objects.select_related("user").filter(token=token_value).first()
+        if not ev or ev.used_at is not None or ev.expired:
+            return None
+        ev.used_at = timezone.now()
+        ev.save(update_fields=["used_at"])
+        return ev.user
+
+    @classmethod
+    def is_verified(cls, user) -> bool:
+        return cls.objects.filter(user=user, used_at__isnull=False).exists()
+
+    @classmethod
+    def mark_verified(cls, user):
+        """Google kabi tashqi provayderdan tasdiqlangan foydalanuvchilar uchun."""
+        if not cls.is_verified(user):
+            cls.objects.create(user=user, used_at=timezone.now())
+
+
 class LoginAttempt(models.Model):
     """Parol bilan kirish urinishlari — ketma-ket xatolarni cheklash uchun."""
 
