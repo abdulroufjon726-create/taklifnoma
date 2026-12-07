@@ -113,23 +113,57 @@ body::before {
   color: transparent;
 }
 
-/* Liquid glass: shisha yuza — yorug'lik qaytishi (specular), yumshoq chekka va
-   orqadagi fonni xiralashtiruvchi blur. */
+/* Liquid glass: shaffof shisha — yorqin qirra (rim light), ichki "sinish"
+   bandi, kuchli blur va orqa fonning yorqinligi. Ma'no o'qilishi uchun
+   backdrop brightness/contrast bilan ko'tariladi. */
 .glass {
+  position: relative;
   background:
-    radial-gradient(130% 100% at 8% -20%, rgba(255, 255, 255, 0.22), transparent 55%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04) 48%, rgba(255, 255, 255, 0.09));
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  -webkit-backdrop-filter: blur(20px) saturate(170%);
-  backdrop-filter: blur(20px) saturate(170%);
+    radial-gradient(120% 80% at 16% -14%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.06) 36%, transparent 62%),
+    radial-gradient(90% 70% at 100% 112%, rgba(232, 121, 249, 0.13), transparent 58%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.025) 46%, rgba(255, 255, 255, 0.07));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.12) contrast(1.05);
+  backdrop-filter: blur(26px) saturate(190%) brightness(1.12) contrast(1.05);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 26px 60px -38px rgba(0, 0, 0, 0.95);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.18),
+    inset 1px 0 0 rgba(255, 255, 255, 0.24),
+    inset -1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 0 24px rgba(255, 255, 255, 0.05),
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 30px 70px -34px rgba(0, 0, 0, 0.95);
   transition:
     background 0.35s ease,
     border-color 0.35s ease,
     box-shadow 0.35s ease;
+}
+
+/* Qirra yorug'ligi: faqat 1px chetda — iPhone'dagi yorug'lik sinishi kabi */
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from 200deg at 42% 40%,
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.9) 9%,
+    rgba(255, 255, 255, 0.22) 24%,
+    rgba(255, 255, 255, 0.05) 45%,
+    rgba(255, 255, 255, 0.55) 68%,
+    rgba(167, 139, 250, 0.3) 80%,
+    rgba(255, 255, 255, 0.1) 92%,
+    rgba(255, 255, 255, 0.08)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.9;
 }
 
 .card {
@@ -137,19 +171,49 @@ body::before {
   border-radius: 1.6rem;
   padding: 1.5rem;
   overflow: hidden;
+  /* Yopishqoq sarlavha ostida qolmasin (anchor/skroll) */
+  scroll-margin-top: 5.5rem;
 }
+/* Ichki "sinish" bandi: chetdan ~8px ichkarida yorug'lik qaytishi.
+   Kartaning padding'i undan katta, shuning uchun matnga xalaqit bermaydi. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 8px;
+  pointer-events: none;
+  background: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.2),
+    rgba(255, 255, 255, 0.03) 26%,
+    transparent 46%,
+    rgba(255, 255, 255, 0.02) 66%,
+    rgba(255, 255, 255, 0.12)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.9;
+}
+
+/* Tashqi qirra: rangli shimmer + yorqin burchak */
 .card::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1px;
+  padding: 1.2px;
   background: linear-gradient(
     140deg,
-    rgba(167, 139, 250, 0.55),
-    transparent 35%,
-    transparent 65%,
-    rgba(245, 196, 81, 0.4)
+    rgba(255, 255, 255, 0.85) 0%,
+    rgba(167, 139, 250, 0.55) 12%,
+    transparent 34%,
+    transparent 62%,
+    rgba(245, 196, 81, 0.5) 78%,
+    rgba(255, 255, 255, 0.5) 100%
   );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -157,7 +221,7 @@ body::before {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .section-title {
@@ -303,7 +367,9 @@ input[type="time"].field {
   border: 1px solid rgba(255, 255, 255, 0.16);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
   backdrop-filter: blur(12px) saturate(150%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1);
   cursor: pointer;
   transition:
     transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),

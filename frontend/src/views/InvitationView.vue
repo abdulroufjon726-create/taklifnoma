@@ -162,7 +162,7 @@ const RouteMap = defineAsyncComponent(() => import('../components/RouteMap.vue')
 import AppIcon from '../components/AppIcon.vue'
 import LangSwitch from '../components/LangSwitch.vue'
 import GuestAlbum from '../components/GuestAlbum.vue'
-import { fetchInvitation, getCachedInvitation, getToken, shareUrl, copyText } from '../api.js'
+import { fetchInvitation, forgetInvitation, getCachedInvitation, shareUrl, copyText } from '../api.js'
 import { getMine } from '../data/mine.js'
 import { auth } from '../auth.js'
 import { prettyCode } from '../data/catalog.js'
@@ -277,29 +277,29 @@ async function load() {
   }
 }
 
-/* Keshda rasm yoki can_manage bo'lmasa — ularni fonda olib kelamiz
-   (ko'rishlar soni oshmaydi). */
+/* Keshdan ochilgan taklifnoma HAR DOIM serverda tekshiriladi:
+   rasm/can_manage yangilanadi va o'chirilgan taklifnoma keshdan
+   "qaytib" ko'rinmaydi (404 -> kesh tozalanadi, "topilmadi" holati). */
 async function refreshLive(data) {
   if (!data) return
-  const needsPhoto = !data.photo
-  // can_manage har doim serverdan: keshda saqlanmaydi.
-  const needsManage = data.can_manage === undefined && !!getToken()
-  if (!needsPhoto && !needsManage) return
   try {
     const fresh = await fetchInvitation(data.code, { fresh: true, noView: true })
     if (!fresh) return
-    if (invitation.value && invitation.value.code === fresh.code) {
-      invitation.value = {
-        ...invitation.value,
-        photo: fresh.photo || invitation.value.photo || '',
-        photo_position: fresh.photo_position || invitation.value.photo_position,
-        photo_round: fresh.photo_round || invitation.value.photo_round,
-        photo_size: fresh.photo_size || invitation.value.photo_size,
-        can_manage: !!fresh.can_manage,
-      }
+    if (!invitation.value || invitation.value.code !== fresh.code) return
+    invitation.value = {
+      ...data,
+      ...fresh,
+      photo: fresh.photo || data.photo || '',
+      can_manage: !!fresh.can_manage,
     }
-  } catch {
-    /* rasm keyinroq, sahifa ochilishida keladi */
+  } catch (e) {
+    if (e && e.status === 404) {
+      // Serverda yo'q — keshda qolgan nusxa ham o'chiriladi.
+      forgetInvitation(data.code)
+      invitation.value = null
+      status.value = 'missing'
+    }
+    /* tarmoq xatosi: keshdagi nusxa ko'rinib turadi */
   }
 }
 

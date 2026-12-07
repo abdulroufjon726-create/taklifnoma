@@ -3,11 +3,16 @@ from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-# Token 60 kundan keyin eskiradi, bitta hisobda eng ko'pi 8 ta faol token qoladi.
+# Token 60 kundan keyin eskiradi. Bitta hisobda ko'p qurilma (web, PWA,
+# telefon) bir vaqtda kirgan bo'lishi mumkin — shuning uchun chegara keng:
+# ilgari 8 ta edi va har login yangi token yaratgani uchun qurilmalar
+# bir-birining tokenini navbat bilan o'chirib, qayta login qilishga majbur
+# qilardi.
 TOKEN_TTL_DAYS = 60
-MAX_TOKENS_PER_USER = 8
+MAX_TOKENS_PER_USER = 20
 
 
 def generate_token() -> str:
@@ -37,19 +42,28 @@ class AuthToken(models.Model):
         return self.created_at < timezone.now() - timedelta(days=TOKEN_TTL_DAYS)
 
     @classmethod
-    def issue(cls, user):
-        """Yangi token beradi va shu hisobning eski tokenlarini tozalaydi."""
+    def issue(cls, user, reuse_key: str = ""):
+        """Token beradi; brauzerda allaqachon haqiqiy token bo'lsa — o'shani
+        qaytaradi (har login yangi token yaratib, boshqa qurilmalarni
+        chiqarib yubormasin). Shu hisobning eski tokenlari tozalanadi."""
         now = timezone.now()
         cls.objects.filter(
             user=user, created_at__lt=now - timedelta(days=TOKEN_TTL_DAYS)
         ).delete()
 
+        if reuse_key:
+            existing = cls.objects.filter(user=user, key=reuse_key).first()
+            if existing and not existing.expired:
+                cls.objects.filter(pk=existing.pk).update(last_used_at=now)
+                return existing
+
         token = cls.objects.create(user=user, last_used_at=now)
 
-        # Eng oxirgi MAX_TOKENS_PER_USER tasidan boshqasini o'chiramiz
+        # Eng ko'p ishlatilgan MAX_TOKENS_PER_USER tasidan boshqasini
+        # o'chiramiz (kam ishlatilganlari birinchi ketadi).
         stale = list(
             cls.objects.filter(user=user)
-            .order_by("-created_at")
+            .order_by(Coalesce("last_used_at", "created_at").desc())
             .values_list("id", flat=True)[MAX_TOKENS_PER_USER:]
         )
         if stale:

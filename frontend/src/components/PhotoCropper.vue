@@ -40,7 +40,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from '../i18n/index.js'
 
 /* Telegram uslubidagi kadr tanlash: surish va kattalashtirish orqali kvadrat
@@ -116,6 +116,14 @@ watch(
   },
 )
 
+/* Telefon burilganda kadr o'lchami o'zgaradi — qayta o'lchaymiz, aks holda
+   kesish hisobi ko'rinishga to'g'ri kelmaydi. */
+function onResize() {
+  if (props.open) measure()
+}
+window.addEventListener('resize', onResize)
+onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+
 function maxPan() {
   const { w, h } = natural.value
   if (!w || !h) return { x: 0, y: 0 }
@@ -137,7 +145,12 @@ function clampPan() {
 function startDrag(event) {
   if (!ready.value) return
   dragging.value = { x: event.clientX, y: event.clientY, px: pan.value.x, py: pan.value.y }
-  event.currentTarget.setPointerCapture?.(event.pointerId)
+  // Ba'zi brauzerlar/sintetik hodisalarda pointer topilmaydi — surish baribir ishlaydi.
+  try {
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+  } catch {
+    /* pointer capture qo'llanmadi */
+  }
 }
 
 function onDrag(event) {
@@ -204,6 +217,7 @@ function apply() {
   justify-content: center;
   gap: 1.1rem;
   padding: 1.2rem;
+  overflow-y: auto;
   background: rgba(6, 7, 12, 0.9);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
@@ -211,13 +225,17 @@ function apply() {
 
 .crop-title {
   margin: 0;
+  flex: none;
   font-size: 0.95rem;
   font-weight: 600;
   color: #fff;
 }
 
 .crop-frame {
-  width: min(78vw, 62vh, 440px);
+  /* flex: none — qisqa ekranda flex element sifatida siqilib, kvadrat
+     buzilmasin (aks holda kesish hisobi ko'rinishga mos kelmaydi). */
+  flex: none;
+  width: min(78vw, 54vh, 440px);
   aspect-ratio: 1 / 1;
   overflow: hidden;
   touch-action: none;
@@ -243,7 +261,8 @@ function apply() {
 }
 
 .crop-controls {
-  width: min(78vw, 62vh, 440px);
+  flex: none;
+  width: min(78vw, 54vh, 440px);
   display: flex;
   flex-direction: column;
   gap: 0.55rem;

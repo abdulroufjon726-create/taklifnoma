@@ -19,7 +19,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .auth import user_from_request
+from .auth import token_from_request, user_from_request
 from .models import AuthToken, LoginAttempt
 
 logger = logging.getLogger(__name__)
@@ -195,6 +195,8 @@ def google_callback(request):
     user.is_active = True
     user.save()
 
+    # Google qaytishi oddiy navigatsiya — brauzer sarlavha yubormaydi, shuning
+    # uchun yangi token beriladi (eski tokenlar LRU bo'yicha tozalanadi).
     token = AuthToken.issue(user)
     return HttpResponseRedirect(
         _frontend("/auth", base=base, token=token.key, next=nxt)
@@ -287,8 +289,12 @@ def _prune_attempts():
     LoginAttempt.objects.filter(created_at__lt=timezone.now() - ATTEMPT_RETENTION).delete()
 
 
-def _auth_payload(user):
-    token = AuthToken.issue(user)
+def _auth_payload(user, request=None):
+    # Brauzerda haqiqiy token bo'lsa — qayta ishlatamiz (yangi token faqat
+    # birinchi kirishda yaratiladi). Aks holda har login eski qurilmalarning
+    # tokenini sig'ib chiqarardi.
+    reuse = token_from_request(request) if request is not None else ""
+    token = AuthToken.issue(user, reuse_key=reuse)
     return {"token": token.key, "user": _user_payload(user)}
 
 
@@ -324,7 +330,7 @@ def register(request):
         last_name=(parts[1] if len(parts) > 1 else "")[:150],
     )
     AuthToken.purge_expired()
-    return Response(_auth_payload(user), status=status.HTTP_201_CREATED)
+    return Response(_auth_payload(user, request), status=status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])
@@ -355,4 +361,4 @@ def password_login(request):
     # Muvaffaqiyatli kirish — shu hisobning xato urinishlari tozalanadi
     LoginAttempt.objects.filter(identifier=email, ok=False).delete()
     AuthToken.purge_expired()
-    return Response(_auth_payload(user))
+    return Response(_auth_payload(user, request))

@@ -87,6 +87,24 @@ async function request(path, options = {}) {
   }
 }
 
+/* 401 kelganda tokenni darhol o'chirmaymiz: avval /api/auth/me/ bilan
+   tekshiramiz. Aks holda bitta so'rovning tasodifiy 401'i (yoki boshqa
+   tabda yangilangan token) butun sessiyani o'chirib, qayta login talab
+   qilardi. Tarmoq xatosida ham tokenni saqlab qolamiz. */
+async function sessionStillValid() {
+  const token = getToken()
+  if (!token) return false
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/me/`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+    return res.ok
+  } catch {
+    return true
+  }
+}
+
 async function parse(res) {
   let data = null
   try {
@@ -98,9 +116,7 @@ async function parse(res) {
     const err = new Error(extractDetail(data) || 'Serverda xatolik yuz berdi')
     err.status = res.status
     err.data = data
-    // Sessiya tugagan (token eskirgan/o'chirilgan) — eski tokenni darhol tashlaymiz,
-    // aks holda /login sahifasi uni ko'rib qayta /envelopes'ga qaytarib yuboradi.
-    if (res.status === 401 && getToken()) {
+    if (res.status === 401 && getToken() && !(await sessionStillValid())) {
       setToken('')
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('taklifnoma:auth-expired'))

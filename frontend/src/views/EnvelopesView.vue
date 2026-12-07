@@ -234,6 +234,7 @@ import {
   claimInvitation,
   copyText,
   deleteInvitation,
+  fetchInvitation,
   fetchMyInvitations,
   forgetInvitation,
   shareUrl,
@@ -379,8 +380,19 @@ async function load() {
             // aks holda karta ro'yxatda "arvoh" bo'lib qolib ketadi.
             gone.add(e.code)
             removeMine(e.code)
+          } else if (err && (err.status === 403 || err.status === 400)) {
+            // Kalit eskirgan bo'lishi mumkin. Serverda bor-yo'qligini tekshiramiz:
+            // o'chirilgan bo'lsa lokal yozuvni tashlaymiz, aks holda ko'rsatamiz.
+            try {
+              await fetchInvitation(e.code)
+            } catch (probe) {
+              if (probe && probe.status === 404) {
+                gone.add(e.code)
+                removeMine(e.code)
+              }
+            }
           }
-          /* qolgan holatlarda pastda lokal karta sifatida ko'rsatamiz */
+          /* tarmoq xatosida pastda lokal karta sifatida ko'rsatamiz */
         }
       }),
     )
@@ -437,29 +449,39 @@ async function copyLink(inv) {
   copiedTimer = setTimeout(() => (copied.value = ''), 1800)
 }
 
+/* O'chirish: avval server, keyin karta. Server rad etsa oyna yopilmaydi va
+   xato ko'rinadi — ilgari karta jimgina qaytib, sabab bilinmasdi. */
 async function remove(inv) {
   deleting.value = true
   deleteError.value = ''
-  // Reaktiv: karta darhol yo'qoladi; server rad etsa — qaytariladi.
-  const snapshot = items.value
-  items.value = items.value.filter((x) => x.code !== inv.code)
-  closeSheet()
   try {
     await deleteInvitation(inv.code, inv.editKey || '')
   } catch (e) {
+    if (e?.status === 403) {
+      // Bu qurilmadagi yozuv boshqa hisobga tegishli yoki kalit eskirgan.
+      // Serverdagi taklifnomaga tegilmaydi, faqat lokal nusxa tozalanadi.
+      forgetInvitation(inv.code)
+      removeMine(inv.code)
+      items.value = items.value.filter((x) => x.code !== inv.code)
+      writeListCache(items.value)
+      closeSheet()
+      deleting.value = false
+      return
+    }
     // 404 = serverda allaqachon yo'q, shuning uchun muvaffaqiyat deb qaraymiz
     if (e?.status !== 404) {
-      items.value = snapshot
       deleteError.value = e?.message || t('envelopes.err')
       deleting.value = false
       return
     }
   }
   // Server + barcha lokal keshlar tozalanadi (ro'yxat keshi, inv kesh, mine)
+  items.value = items.value.filter((x) => x.code !== inv.code)
   forgetInvitation(inv.code)
   removeMine(inv.code)
   writeListCache(items.value)
   leaving.value.delete(inv.code)
+  closeSheet()
   deleting.value = false
 }
 
