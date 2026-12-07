@@ -359,6 +359,11 @@ def password_login(request):
         )
 
     # Muvaffaqiyatli kirish — shu hisobning xato urinishlari tozalanadi
-    LoginAttempt.objects.filter(identifier=email, ok=False).delete()
+        LoginAttempt.objects.filter(identifier=email, ok=False).delete()
     AuthToken.purge_expired()
     return Response(_auth_payload(user, request))
+
+
+# DRF scoped rate limits (brute-force va spam'ga qarshi)
+register.throttle_scope = "register"
+password_login.throttle_scope = "login"

@@ -408,3 +408,9 @@ def invitation_photo_detail(request, code, pk):
     if not invitation.guest_photos:
         raise NotFound("Rasm topilmadi.")
     return Response({"id": photo.id, "author": photo.author, "image": photo.image})
+
+
+# DRF scoped rate limits (spam va brute-force'ga qarshi)
+invitation_create.throttle_scope = "create"
+invitation_claim.throttle_scope = "claim"
+invitation_photos.throttle_scope = "upload"
