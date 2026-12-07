@@ -1,9 +1,12 @@
+import hashlib
 import logging
 import secrets
 
 from django.conf import settings
-from django.db import connection
-from django.db.models import F
+from django.core.cache import cache
+from django.db import connection, transaction
+from django.db.models import F, Sum
+from django.db.models.functions import Length
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -25,6 +28,14 @@ logger = logging.getLogger(__name__)
 
 # Bitta taklifnomadagi mehmon rasmlari chegarasi (albom og'irlashmasin).
 PHOTO_LIMIT = 60
+# Albomning jami hajmi (to'liq nusxa + kichik nusxa). Sonlar chegarasi yetarli
+# emas: 60 ta 5 MB rasm bitta taklifnomada ~300 MB bo'lardi va anonim
+# yuklash orqali bazani to'ldirib qo'yardi. Shuning uchun jami hajm ham
+# cheklanadi — joriy rasmlar hajmi shundan oshsa yangi rasm qabul qilinmaydi.
+TOTAL_PHOTO_BYTES = 24 * 1024 * 1024
+# Bir IP'dan soatiga qabul qilinadigan rasm soni (anonim spam'ga qarshi).
+PHOTO_IP_LIMIT = 20
+PHOTO_IP_WINDOW = 60 * 60
 
 
 @api_view(["GET"])
@@ -257,6 +268,40 @@ def invitation_claim(request, code):
     return Response(InvitationSerializer(invitation, context={"request": request}).data)
 
 
+def _client_ip(request):
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "")
+
+
+def _photo_ip_allowed(request):
+    """Bitta IP'dan soatiga PHOTO_IP_LIMIT tadan ko'p rasm qabul qilinmasin.
+
+    IP manzilning o'zi saqlanmaydi — faqat kalit uchun xesh ishlatiladi.
+    """
+    ip = _client_ip(request)
+    if not ip:
+        return True
+    key = "photo-upload:" + hashlib.sha256(ip.encode()).hexdigest()[:32]
+    cache.add(key, 0, PHOTO_IP_WINDOW)
+    try:
+        used = cache.incr(key)
+    except ValueError:
+        # Kalit oraliqda eskirgan bo'lsa — yangidan boshlaymiz.
+        cache.set(key, 1, PHOTO_IP_WINDOW)
+        used = 1
+    return used <= PHOTO_IP_LIMIT
+
+
+def _photo_bytes_total(invitation):
+    """Albomdagi rasmlarning jami hajmi (belgi = bayt, base64 ASCII)."""
+    total = invitation.photos.aggregate(
+        total=Sum(Length("image") + Length("thumb"))
+    )["total"]
+    return int(total or 0)
+
+
 def _invitation_by_code(code):
     """Kod bo'yicha taklifnoma yoki 404 (faqat shu kod bilan ochiladi)."""
     normalized = "".join(ch for ch in code.upper() if ch.isalnum())
@@ -297,15 +342,38 @@ def invitation_photos(request, code):
             {"detail": "Bu taklifnomaga rasm qo'shish yopilgan."},
             status=status.HTTP_403_FORBIDDEN,
         )
-    if invitation.photos.count() >= PHOTO_LIMIT:
-        return Response(
-            {"detail": f"Albom to'lgan — {PHOTO_LIMIT} tagacha rasm qo'shish mumkin."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
     serializer = InvitationPhotoCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
-    photo = serializer.save(invitation=invitation)
+    payload = serializer.validated_data
+    incoming = len(payload.get("image") or "") + len(payload.get("thumb") or "")
+
+    # Tekshiruv va yozish bitta tranzaksiyada: ikki mehmon bir vaqtda
+    # yuklasa ham jami hajm chegarasidan oshib ketmaydi.
+    with transaction.atomic():
+        locked = Invitation.objects.select_for_update().get(pk=invitation.pk)
+        if locked.photos.count() >= PHOTO_LIMIT:
+            return Response(
+                {"detail": f"Albom to'lgan — {PHOTO_LIMIT} tagacha rasm qo'shish mumkin."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        used = _photo_bytes_total(locked)
+        if used + incoming > TOTAL_PHOTO_BYTES:
+            return Response(
+                {
+                    "detail": (
+                        f"Albomning jami hajmi to'lgan — {TOTAL_PHOTO_BYTES // (1024 * 1024)} MB "
+                        "dan oshib ketadi. Avval eski rasmlarni o'chiring."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not _photo_ip_allowed(request):
+            return Response(
+                {"detail": "Juda ko'p rasm yuklandi. Iltimos, bir soatdan so'ng qayta urinib ko'ring."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        photo = serializer.save(invitation=locked)
+
     return Response(InvitationPhotoSerializer(photo).data, status=status.HTTP_201_CREATED)
 
 

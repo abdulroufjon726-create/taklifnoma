@@ -195,15 +195,20 @@ onMounted(() => {
   align-items: center;
   gap: 0.5rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(12, 10, 22, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16), rgba(20, 16, 32, 0.5));
   padding: 0.6rem 1rem;
   font-size: 0.82rem;
   font-weight: 600;
   color: #fff;
   cursor: pointer;
-  backdrop-filter: blur(6px);
-  transition: transform 0.2s, border-color 0.2s;
+  -webkit-backdrop-filter: blur(16px) saturate(170%);
+  backdrop-filter: blur(16px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition:
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease,
+    background 0.3s ease;
 }
 .album-fab:hover {
   transform: translateY(-2px);
@@ -230,10 +235,17 @@ onMounted(() => {
   flex-direction: column;
   gap: 0.55rem;
   border-radius: 1.2rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(12, 10, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background:
+    radial-gradient(120% 90% at 10% -10%, rgba(255, 255, 255, 0.2), transparent 55%),
+    linear-gradient(160deg, rgba(46, 38, 68, 0.72), rgba(14, 11, 26, 0.78));
   padding: 0.9rem;
-  box-shadow: 0 24px 50px -24px rgba(0, 0, 0, 0.95);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 24px 50px -24px rgba(0, 0, 0, 0.95);
+  animation: fadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .album-head {
@@ -339,12 +351,18 @@ onMounted(() => {
   gap: 0.4rem;
   min-height: 2.4rem;
   border-radius: 0.85rem;
-  border: 1px solid rgba(167, 139, 250, 0.55);
-  background: linear-gradient(135deg, rgba(139, 92, 246, 0.35), rgba(232, 121, 249, 0.25));
+  border: 1px solid rgba(200, 180, 255, 0.5);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.5), rgba(232, 121, 249, 0.35));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
   font-size: 0.82rem;
   font-weight: 600;
   color: #fff;
   cursor: pointer;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease;
+}
+.album-add:hover:not(.is-busy) {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.62), rgba(232, 121, 249, 0.45));
 }
 .album-add.is-busy {
   opacity: 0.6;
@@ -372,7 +390,10 @@ onMounted(() => {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgba(0, 0, 0, 0.88);
+  background: rgba(0, 0, 0, 0.82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  animation: fadeUp 0.25s ease both;
 }
 .album-viewer img {
   max-width: min(92vw, 900px);

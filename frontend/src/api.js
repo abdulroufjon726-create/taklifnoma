@@ -133,7 +133,11 @@ function cacheGet(code) {
 
 function cacheSet(data) {
   if (!data || !data.code) return
-  cache.set(data.code, { data, at: Date.now() })
+  // can_manage — joriy so'rovning huquqi. Keshda qolsa, chiqib ketgandan
+  // keyin ham o'chirish tugmasi ko'rinib qolardi; har ochilishda server
+  // qayta hisoblaydi.
+  const { can_manage, ...light } = data
+  cache.set(data.code, { data: light, at: Date.now() })
   if (cache.size > CACHE_MAX) {
     // eng eski yozuvni olib tashlaymiz
     const oldest = [...cache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
@@ -151,6 +155,9 @@ function lsGet(code) {
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (!parsed || !parsed.data || Date.now() - parsed.at > LS_TTL) return null
+    // Avvalgi versiyada yozilgan keshda can_manage qolgan bo'lishi mumkin —
+    // huquq so'rovga bog'liq, shuning uchun har o'qishda tashlaymiz.
+    delete parsed.data.can_manage
     return parsed.data
   } catch {
     return null
@@ -163,7 +170,9 @@ function lsSet(data) {
     // Rasm (data URL) doimiy keshga YOZILMAYDI: u yuzlab KB bo'lib,
     // localStorage kvotasini bir necha taklifnomada to'ldirib qo'yardi.
     // Rasm har ochilishda serverdan olinadi (xotiradagi keshda qoladi).
-    const { photo, ...light } = data
+    // can_manage ham keshga yozilmaydi: u joriy so'rov egasiga bog'liq
+    // (boshqa qurilmada yoki chiqishdan keyin eskirib qolmasin).
+    const { photo, can_manage, ...light } = data
     localStorage.setItem(LS_PREFIX + data.code, JSON.stringify({ data: light, at: Date.now() }))
   } catch {
     /* xotira to'lgan bo'lsa jim o'tamiz */

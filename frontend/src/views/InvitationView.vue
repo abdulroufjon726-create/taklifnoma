@@ -162,7 +162,7 @@ const RouteMap = defineAsyncComponent(() => import('../components/RouteMap.vue')
 import AppIcon from '../components/AppIcon.vue'
 import LangSwitch from '../components/LangSwitch.vue'
 import GuestAlbum from '../components/GuestAlbum.vue'
-import { fetchInvitation, getCachedInvitation, shareUrl, copyText } from '../api.js'
+import { fetchInvitation, getCachedInvitation, getToken, shareUrl, copyText } from '../api.js'
 import { getMine } from '../data/mine.js'
 import { auth } from '../auth.js'
 import { prettyCode } from '../data/catalog.js'
@@ -255,9 +255,10 @@ async function load() {
   const cached = getCachedInvitation(route.params.code)
   if (cached) {
     applyInvitation(cached)
-    // Rasm doimiy keshda saqlanmaydi (localStorage og'irlashmasin) —
-    // sahifa darhol ochiladi, rasm esa fonda kelib qo'shiladi.
-    refreshPhoto(cached)
+    // Rasm va can_manage doimiy keshda saqlanmaydi (localStorage
+    // og'irlashmasin; huquq esa so'rovga bog'liq) — sahifa darhol
+    // ochiladi, ikkalasi ham fonda yangilanadi.
+    refreshLive(cached)
     return
   }
 
@@ -276,20 +277,25 @@ async function load() {
   }
 }
 
-/* Keshda rasm bo'lmasa — uni fonda olib kelamiz (ko'rishlar soni oshmaydi). */
-async function refreshPhoto(data) {
-  if (!data || data.photo) return
+/* Keshda rasm yoki can_manage bo'lmasa — ularni fonda olib kelamiz
+   (ko'rishlar soni oshmaydi). */
+async function refreshLive(data) {
+  if (!data) return
+  const needsPhoto = !data.photo
+  // can_manage har doim serverdan: keshda saqlanmaydi.
+  const needsManage = data.can_manage === undefined && !!getToken()
+  if (!needsPhoto && !needsManage) return
   try {
     const fresh = await fetchInvitation(data.code, { fresh: true, noView: true })
-    if (!fresh || !fresh.photo) return
+    if (!fresh) return
     if (invitation.value && invitation.value.code === fresh.code) {
       invitation.value = {
         ...invitation.value,
-        photo: fresh.photo,
-        photo_position: fresh.photo_position,
-        photo_round: fresh.photo_round,
-        photo_size: fresh.photo_size,
-        can_manage: fresh.can_manage,
+        photo: fresh.photo || invitation.value.photo || '',
+        photo_position: fresh.photo_position || invitation.value.photo_position,
+        photo_round: fresh.photo_round || invitation.value.photo_round,
+        photo_size: fresh.photo_size || invitation.value.photo_size,
+        can_manage: !!fresh.can_manage,
       }
     }
   } catch {

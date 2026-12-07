@@ -291,6 +291,9 @@
               <div>
                 <span class="lbl">{{ t('photo.posLabel') }}</span>
                 <ChoiceChips :options="photoPosOptions" v-model="form.photo_position" />
+                <p v-if="form.photo_position === 'background'" class="mt-2 text-xs text-white/45">
+                  {{ t('photo.bgHint') }}
+                </p>
               </div>
               <div class="grid gap-5 sm:grid-cols-2">
                 <div>
@@ -394,6 +397,15 @@
     </button>
   </div>
 
+  <!-- Rasm kadrini tanlash (telegram uslubida) -->
+  <PhotoCropper
+    :open="cropOpen"
+    :src="cropSrc"
+    :round="form.photo_round"
+    @cancel="cancelCrop"
+    @apply="applyCrop"
+  />
+
   <!-- Natija: kod + havola -->
   <div v-if="result" class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/80 p-4"
     @click.self="closeResult">
@@ -459,6 +471,7 @@ import ChoiceChips from '../components/ChoiceChips.vue'
 import AppIcon from '../components/AppIcon.vue'
 import TextComposer from '../components/TextComposer.vue'
 import InvitationStage from '../components/InvitationStage.vue'
+import PhotoCropper from '../components/PhotoCropper.vue'
 import LangSwitch from '../components/LangSwitch.vue'
 import {
   createInvitation,
@@ -553,6 +566,13 @@ function emptyFonts() {
 const photoError = ref('')
 const photoBusy = ref(false)
 
+/* Kadr tanlash: oddiy joylar uchun kvadrat kadr (telegram uslubida),
+   fon uchun esa rasm kesilmasdan, to'liq qabul qilinadi. */
+const cropOpen = ref(false)
+const cropSrc = ref('')
+const photoFull = ref('') // kesilmagan nusxa — fon rejimi uchun
+const photoCropped = ref('') // kvadrat kadrlangan nusxa
+
 async function onPhotoPick(event) {
   const input = event.target
   const file = input.files && input.files[0]
@@ -567,7 +587,15 @@ async function onPhotoPick(event) {
   photoBusy.value = true
   try {
     const { image } = await fileToPhoto(file)
-    form.photo = image
+    if (form.photo_position === 'background') {
+      // Fon: butun rasm kerak — kadr tanlash oynasi ochilmaydi.
+      photoFull.value = image
+      photoCropped.value = ''
+      form.photo = image
+    } else {
+      cropSrc.value = image
+      cropOpen.value = true
+    }
   } catch {
     photoError.value = t('photo.errRead')
   } finally {
@@ -575,8 +603,35 @@ async function onPhotoPick(event) {
   }
 }
 
+function cancelCrop() {
+  cropOpen.value = false
+  cropSrc.value = ''
+}
+
+function applyCrop(dataUrl) {
+  photoFull.value = cropSrc.value
+  photoCropped.value = dataUrl
+  form.photo = dataUrl
+  cropOpen.value = false
+  cropSrc.value = ''
+}
+
+/* Joy almashsa: fon uchun to'liq rasm, boshqa joylar uchun kadrlangan rasm. */
+watch(
+  () => form.photo_position,
+  (pos) => {
+    if (pos === 'background') {
+      if (photoFull.value) form.photo = photoFull.value
+    } else if (photoCropped.value) {
+      form.photo = photoCropped.value
+    }
+  },
+)
+
 function clearPhoto() {
   form.photo = ''
+  photoFull.value = ''
+  photoCropped.value = ''
   photoError.value = ''
 }
 
