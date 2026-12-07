@@ -139,6 +139,17 @@ body::before {
     box-shadow 0.35s ease;
 }
 
+/* MUHIM: .glass o'z pozitsiyasini beradi, shuning uchun Tailwind'ning
+   absolute/fixed klasslari u bilan birga ishlatilganda yutqazib qolardi
+   (tugma oqimga tushib, ekran chetidan kesilardi). Quyidagi ikki qoida
+   o'sha utilitlarni ustun qo'yadi. */
+.glass.absolute {
+  position: absolute;
+}
+.glass.fixed {
+  position: fixed;
+}
+
 /* Qirra yorug'ligi: faqat 1px chetda — iPhone'dagi yorug'lik sinishi kabi */
 .glass::before {
   content: "";
