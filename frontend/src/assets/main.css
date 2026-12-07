@@ -518,6 +518,68 @@ input[type="time"].field {
 .route-panel {
   width: min(34rem, 100%);
 }
+/* ---- Taklifnomadagi rasm (foto) ---------------------------------------- */
+.st-photo {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid color-mix(in srgb, var(--accent, #f5c451) 45%, transparent);
+  box-shadow: 0 18px 44px -20px rgba(0, 0, 0, 0.95);
+  animation: fadeUp 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.st-photo-sm {
+  height: min(9cqh, 110px);
+  max-width: min(46cqw, 220px);
+}
+.st-photo-md {
+  height: min(14cqh, 170px);
+  max-width: min(60cqw, 300px);
+}
+.st-photo-lg {
+  height: min(21cqh, 250px);
+  max-width: min(72cqw, 420px);
+}
+.st-photo-r-none {
+  border-radius: 0;
+}
+.st-photo-r-sm {
+  border-radius: min(1.4cqw, 8px);
+}
+.st-photo-r-md {
+  border-radius: min(2.6cqw, 18px);
+}
+.st-photo-r-lg {
+  border-radius: min(4.4cqw, 32px);
+}
+.st-photo-r-xl {
+  border-radius: min(7cqw, 52px);
+}
+.st-photo-r-full {
+  border-radius: 999px;
+}
+/* Fon o'rnidagi rasm: yumshoq qorong'ilashtirilgan qatlam */
+.st-photo-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-size: cover;
+  background-position: center;
+  opacity: 0.3;
+  pointer-events: none;
+}
+.st-photo-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--bg1, #14100a) 45%, transparent),
+    color-mix(in srgb, var(--bg2, #1d1608) 70%, transparent)
+  );
+}
+
 .st-foot {
   font-size: min(2.4cqw, 1.5cqh);
   letter-spacing: 0.28em;

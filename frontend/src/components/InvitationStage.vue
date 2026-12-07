@@ -9,11 +9,21 @@
       :class="`amb-${a}`"
     ></div>
 
+    <!-- Rasm butun fon sifatida tanlangan bo'lsa -->
+    <div
+      v-if="photoSrc && photoPos === 'background'"
+      class="st-photo-bg"
+      :style="{ backgroundImage: `url(${photoSrc})` }"
+      aria-hidden="true"
+    ></div>
+
     <!-- Harakatli effektlar (bitta canvas — burst ham shu yerda) -->
     <ParticleCanvas :effects="canvasEffects" :palette="theme.palette" :paused="paused" />
 
     <!-- Kontent -->
     <div class="stage-content" :class="cardClass">
+      <StagePhoto :src="photoSrc" :alt="fullName" :position="photoPos" at="top" :round="photoRound" :size="photoSize" />
+
       <p class="st-salute" :style="fontStyle('salute', 'var(--font-script)')">
         <AnimatedText :text="data.to_name" :anim="data.text_anim" :delay="120" :active="!paused" />
       </p>
@@ -24,9 +34,13 @@
 
       <div class="st-divider">❦</div>
 
+      <StagePhoto :src="photoSrc" :alt="fullName" :position="photoPos" at="afterNames" :round="photoRound" :size="photoSize" />
+
       <p class="st-from" :style="fontStyle('from', 'var(--font-body)')">
         <AnimatedText :text="`— ${data.from_name} —`" :anim="data.text_anim" :delay="520" :active="!paused" />
       </p>
+
+      <StagePhoto :src="photoSrc" :alt="fullName" :position="photoPos" at="beforeTexts" :round="photoRound" :size="photoSize" />
 
       <div v-if="texts.length" class="st-texts">
         <AnimatedText
@@ -42,6 +56,8 @@
           :style="textFontStyle(i)"
         />
       </div>
+
+      <StagePhoto :src="photoSrc" :alt="fullName" :position="photoPos" at="beforeWhen" :round="photoRound" :size="photoSize" />
 
       <div class="st-when">
         <p class="st-date">
@@ -62,6 +78,8 @@
 
       <Countdown :target="data.event_at" @finish="celebrate" />
 
+      <StagePhoto :src="photoSrc" :alt="fullName" :position="photoPos" at="bottom" :round="photoRound" :size="photoSize" />
+
       <p v-if="showCode" class="st-foot">{{ t('stage.codeFoot') }}{{ pretty }}</p>
     </div>
 
@@ -74,6 +92,7 @@ import ParticleCanvas from './ParticleCanvas.vue'
 import AppIcon from './AppIcon.vue'
 import Countdown from './Countdown.vue'
 import AnimatedText from './AnimatedText.vue'
+import StagePhoto from './StagePhoto.vue'
 import { themeById, prettyCode, fontStack } from '../data/catalog.js'
 import { useI18n, formatDate } from '../i18n/index.js'
 
@@ -95,6 +114,15 @@ const hasPoint = computed(
 const burst = ref(false)
 
 const theme = computed(() => themeById(props.data.theme))
+
+/* ---- Rasm: manzil, joyi, shakli va o'lchami -------------------------- */
+const photoSrc = computed(() => {
+  const src = props.data.photo
+  return typeof src === 'string' && src.startsWith('data:image') ? src : ''
+})
+const photoPos = computed(() => props.data.photo_position || 'bottom')
+const photoRound = computed(() => props.data.photo_round || 'md')
+const photoSize = computed(() => props.data.photo_size || 'md')
 
 const themeStyle = computed(() => {
   const t = theme.value

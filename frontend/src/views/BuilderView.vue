@@ -258,6 +258,80 @@
           </div>
         </div>
 
+        <!-- 7. Rasm -->
+        <div class="glass card">
+          <h2 class="section-title"><span class="num">7</span> {{ t('builder.sec7') }}</h2>
+          <div class="mt-5 space-y-5">
+            <div class="flex flex-wrap items-center gap-4">
+              <div v-if="form.photo" class="relative shrink-0">
+                <img :src="form.photo" alt="" class="h-24 w-24 object-cover ring-1 ring-white/15"
+                  :style="{ borderRadius: photoRadius(form.photo_round) }" />
+                <button type="button"
+                  class="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full bg-red-500/90 text-xs text-white shadow-lg"
+                  :aria-label="t('photo.remove')" @click="clearPhoto">✕</button>
+              </div>
+              <div v-else
+                class="grid h-24 w-24 shrink-0 place-items-center rounded-2xl border border-dashed border-white/20 text-white/35">
+                <AppIcon name="ph:camera" size="1.7rem" />
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <label class="btn btn-ghost cursor-pointer">
+                  <AppIcon name="ph:camera" />
+                  {{ form.photo ? t('photo.change') : t('photo.pick') }}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" @change="onPhotoPick" />
+                </label>
+                <p class="mt-2 text-xs text-white/45">{{ t('photo.hint') }}</p>
+                <p v-if="photoBusy" class="mt-1 text-xs text-accent">{{ t('photo.processing') }}</p>
+                <p v-if="photoError" class="err-text" role="alert">{{ photoError }}</p>
+              </div>
+            </div>
+
+            <template v-if="form.photo">
+              <div>
+                <span class="lbl">{{ t('photo.posLabel') }}</span>
+                <ChoiceChips :options="photoPosOptions" v-model="form.photo_position" />
+              </div>
+              <div class="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <span class="lbl">{{ t('photo.roundLabel') }}</span>
+                  <ChoiceChips :options="photoRoundOptions" v-model="form.photo_round">
+                    <template #item="{ o }">
+                      <span class="size-3.5 bg-accent/80 ring-1 ring-white/40"
+                        :style="{ borderRadius: photoRadius(o.id) }"></span>
+                      {{ o.label }}
+                    </template>
+                  </ChoiceChips>
+                </div>
+                <div>
+                  <span class="lbl">{{ t('photo.sizeLabel') }}</span>
+                  <ChoiceChips :options="photoSizeOptions" v-model="form.photo_size" />
+                </div>
+              </div>
+            </template>
+
+            <div class="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3">
+              <label class="flex cursor-pointer items-start gap-3">
+                <input v-model="form.guest_photos" type="checkbox" class="mt-0.5 size-4 accent-[#a78bfa]" />
+                <span class="min-w-0">
+                  <span class="block text-sm text-white/85">{{ t('photo.guestLabel') }}</span>
+                  <span class="mt-1 block text-xs leading-relaxed text-white/50">{{ t('photo.guestHint') }}</span>
+                </span>
+              </label>
+              <div v-if="form.guest_photos" class="mt-4">
+                <span class="lbl">{{ t('photo.guestRoundLabel') }}</span>
+                <ChoiceChips :options="photoRoundOptions" v-model="form.guest_photo_round">
+                  <template #item="{ o }">
+                    <span class="size-3.5 bg-accent/80 ring-1 ring-white/40"
+                      :style="{ borderRadius: photoRadius(o.id) }"></span>
+                    {{ o.label }}
+                  </template>
+                </ChoiceChips>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Yaratish -->
         <div class="glass card text-center">
           <p v-if="editing"
@@ -413,7 +487,12 @@ import {
   prettyCode,
   FONTS,
   fontStack,
+  PHOTO_POSITIONS,
+  PHOTO_ROUNDS,
+  PHOTO_SIZES,
+  photoRadius,
 } from '../data/catalog.js'
+import { validatePhotoFile, fileToPhoto } from '../lib/photo.js'
 
 const { t, locale } = useI18n()
 
@@ -426,6 +505,9 @@ const ambientOptions = withLabels(AMBIENT_EFFECTS, 'ambient')
 const particleOptions = withLabels(PARTICLE_EFFECTS, 'particle')
 const textAnimOptions = withLabels(TEXT_ANIMS, 'textAnim')
 const cardAnimOptions = withLabels(CARD_ANIMS, 'cardAnim')
+const photoPosOptions = withLabels(PHOTO_POSITIONS, 'photo.pos')
+const photoRoundOptions = withLabels(PHOTO_ROUNDS, 'photo.round')
+const photoSizeOptions = withLabels(PHOTO_SIZES, 'photo.size')
 
 const today = new Date()
 const ymd = (d) =>
@@ -454,10 +536,48 @@ const form = reactive({
   card_anim: 'scaleIn',
   texts: (t('presetTexts.toy') || []).slice(0, 2),
   fonts: emptyFonts(),
+  /* Rasm: 5 MB gacha fayl, brauzerda siqiladi */
+  photo: '',
+  photo_position: 'bottom',
+  photo_round: 'md',
+  photo_size: 'md',
+  guest_photos: false,
+  guest_photo_round: 'full',
 })
 
 function emptyFonts() {
   return { salute: 'vibes', names: 'cormorant', from: 'montserrat', texts: [] }
+}
+
+/* ---- Rasm tanlash ---------------------------------------------------- */
+const photoError = ref('')
+const photoBusy = ref(false)
+
+async function onPhotoPick(event) {
+  const input = event.target
+  const file = input.files && input.files[0]
+  input.value = ''
+  if (!file) return
+  photoError.value = ''
+  const check = validatePhotoFile(file)
+  if (!check.ok) {
+    photoError.value = check.reason === 'size' ? t('photo.errSize') : t('photo.errType')
+    return
+  }
+  photoBusy.value = true
+  try {
+    const { image } = await fileToPhoto(file)
+    form.photo = image
+  } catch {
+    photoError.value = t('photo.errRead')
+  } finally {
+    photoBusy.value = false
+  }
+}
+
+function clearPhoto() {
+  form.photo = ''
+  photoError.value = ''
 }
 
 const fontRoles = [
@@ -621,6 +741,12 @@ function buildDraft() {
     card_anim: form.card_anim,
     texts: form.texts,
     fonts: { ...form.fonts, texts: [...form.fonts.texts] },
+    photo: form.photo,
+    photo_position: form.photo_position,
+    photo_round: form.photo_round,
+    photo_size: form.photo_size,
+    guest_photos: form.guest_photos,
+    guest_photo_round: form.guest_photo_round,
   }
 }
 
@@ -656,7 +782,21 @@ watch(
     JSON.stringify(form.fonts),
     form.place_lat,
     form.place_lng,
+    form.photo_position,
+    form.photo_round,
+    form.photo_size,
+    form.guest_photos,
+    form.guest_photo_round,
   ],
+  () => {
+    clearTimeout(draftTimer)
+    pushDraft()
+  },
+)
+
+/* Rasm tanlanganda (siqilgach) preview darhol yangilanadi */
+watch(
+  () => form.photo,
   () => {
     clearTimeout(draftTimer)
     pushDraft()
@@ -732,6 +872,13 @@ function applyMineEntry(entry) {
   form.card_anim = p.card_anim || 'scaleIn'
   form.texts = [...(p.texts || [])]
   form.fonts = { ...emptyFonts(), ...(p.fonts || {}), texts: [...((p.fonts && p.fonts.texts) || [])] }
+  form.photo = typeof p.photo === 'string' ? p.photo : ''
+  form.photo_position = p.photo_position || 'bottom'
+  form.photo_round = p.photo_round || 'md'
+  form.photo_size = p.photo_size || 'md'
+  form.guest_photos = !!p.guest_photos
+  form.guest_photo_round = p.guest_photo_round || 'full'
+  photoError.value = ''
   applyingPreset = false
   textsDirty.value = true
   contactDirty.value = true
@@ -827,7 +974,15 @@ async function submit() {
         from: form.fonts.from,
         texts: form.texts.slice(0, MAX_TEXTS).map((_, i) => form.fonts.texts[i] || ''),
       },
+      photo_position: form.photo_position,
+      photo_round: form.photo_round,
+      photo_size: form.photo_size,
+      guest_photos: form.guest_photos,
+      guest_photo_round: form.guest_photo_round,
     }
+    // Rasm bo'sh bo'lsa (masalan, eski taklifnoma) PATCH'da yubormaymiz —
+    // serverdagi mavjud rasm o'chib ketmasin.
+    if (form.photo || !editing.value) payload.photo = form.photo
 
     let data
     if (editing.value) {
@@ -842,12 +997,14 @@ async function submit() {
     lastCode.value = data.code
     makeQr(data.code)
 
-    // Keyingi tahrirlash uchun kalit va forma shu qurilmada saqlanadi
+    // Keyingi tahrirlash uchun kalit va forma shu qurilmada saqlanadi.
+    // Rasm data URL'i localStorage'ga yozilmaydi (kvota) — serverda turadi.
+    const { photo: _photo, ...storedPayload } = payload
     saveMine({
       code: data.code,
       editKey: editing.value ? editing.value.editKey : data.edit_key,
       ownerId: auth.user?.id ?? null,
-      payload: { ...payload, date: form.date, time: form.time },
+      payload: { ...storedPayload, date: form.date, time: form.time },
       updated_at: Date.now(),
     })
     await loadMine()
@@ -923,6 +1080,9 @@ function resetAll() {
   form.place = ''
   form.place_lat = null
   form.place_lng = null
+  form.photo = ''
+  form.guest_photos = false
+  photoError.value = ''
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 

@@ -387,3 +387,40 @@ export function prettyCode(code) {
   const raw = (code || '').replace(/[^a-z0-9]/gi, '').toUpperCase()
   return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw
 }
+
+/* --------------------------------------------------------------- */
+/* Rasm: qayerda turadi, qanday shaklda va qanchalik katta           */
+/* --------------------------------------------------------------- */
+export const PHOTO_POSITIONS = [
+  { id: 'top' },
+  { id: 'afterNames' },
+  { id: 'beforeTexts' },
+  { id: 'beforeWhen' },
+  { id: 'bottom' },
+  { id: 'background' },
+]
+
+export const PHOTO_ROUNDS = [
+  { id: 'none' },
+  { id: 'sm' },
+  { id: 'md' },
+  { id: 'lg' },
+  { id: 'xl' },
+  { id: 'full' },
+]
+
+export const PHOTO_SIZES = [{ id: 'sm' }, { id: 'md' }, { id: 'lg' }]
+
+/* Builder'dagi kichik ko'rinish uchun piksel qiymatlari (stage CSS bilan bir xil) */
+const PHOTO_RADIUS = {
+  none: '0px',
+  sm: '8px',
+  md: '18px',
+  lg: '32px',
+  xl: '52px',
+  full: '999px',
+}
+
+export function photoRadius(id) {
+  return PHOTO_RADIUS[id] || PHOTO_RADIUS.md
+}

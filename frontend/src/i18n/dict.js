@@ -7,6 +7,7 @@ import { extra } from './extra.js'
 import { extra2 } from './extra2.js'
 import { extra3 } from './extra3.js'
 import { extra4 } from './extra4.js'
+import { extra5 } from './extra5.js'
 
 const uz = {
   nav: {
@@ -999,8 +1000,8 @@ function mergeDeep(base, ...parts) {
 }
 
 export const dict = {
-  uz: mergeDeep(uz, extra.uz, extra2.uz, extra3.uz, extra4.uz),
-  ru: mergeDeep(ru, extra.ru, extra2.ru, extra3.ru, extra4.ru),
-  en: mergeDeep(en, extra.en, extra2.en, extra3.en, extra4.en),
+  uz: mergeDeep(uz, extra.uz, extra2.uz, extra3.uz, extra4.uz, extra5.uz),
+  ru: mergeDeep(ru, extra.ru, extra2.ru, extra3.ru, extra4.ru, extra5.ru),
+  en: mergeDeep(en, extra.en, extra2.en, extra3.en, extra4.en, extra5.en),
 }
 export const LOCALES = ['uz', 'ru', 'en']

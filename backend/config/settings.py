@@ -213,3 +213,11 @@ REST_FRAMEWORK = {
         "anon": "120/min",
     },
 }
+
+# ---------------------------------------------------------------------------
+# Rasm yuklash
+# ---------------------------------------------------------------------------
+# Taklifnomadagi rasm 5 MB gacha bo'lishi mumkin; JSON ichida data URL
+# (base64) ko'rinishida keladi — ~6.7 MB matn. Django'ning standart 2.5 MB
+# chegarasi buni rad etardi, shuning uchun oshiramiz.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024

@@ -160,7 +160,11 @@ function lsGet(code) {
 function lsSet(data) {
   if (!data || !data.code) return
   try {
-    localStorage.setItem(LS_PREFIX + data.code, JSON.stringify({ data, at: Date.now() }))
+    // Rasm (data URL) doimiy keshga YOZILMAYDI: u yuzlab KB bo'lib,
+    // localStorage kvotasini bir necha taklifnomada to'ldirib qo'yardi.
+    // Rasm har ochilishda serverdan olinadi (xotiradagi keshda qoladi).
+    const { photo, ...light } = data
+    localStorage.setItem(LS_PREFIX + data.code, JSON.stringify({ data: light, at: Date.now() }))
   } catch {
     /* xotira to'lgan bo'lsa jim o'tamiz */
   }
@@ -232,7 +236,7 @@ export async function createInvitation(payload) {
   return data
 }
 
-export async function fetchInvitation(code, { fresh = false } = {}) {
+export async function fetchInvitation(code, { fresh = false, noView = false } = {}) {
   const clean = normalizeCode(code)
   if (!clean) throw Object.assign(new Error('Kod kiritilmagan'), { status: 404 })
   if (!fresh) {
@@ -245,7 +249,9 @@ export async function fetchInvitation(code, { fresh = false } = {}) {
   // GET xavfsiz, shuning uchun bitta qayta urinish qilamiz.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      res = await request(`/api/invitations/${encodeURIComponent(clean)}/`)
+      // noview=1 — fon yangilanishi: ko'rishlar hisoblagichi oshmaydi
+      const suffix = noView ? '?noview=1' : ''
+      res = await request(`/api/invitations/${encodeURIComponent(clean)}/${suffix}`)
       break
     } catch (e) {
       if (e.name === 'AbortError') {
@@ -373,6 +379,8 @@ export async function fetchMyInvitations() {
  * o'chirilgan karta sahifa qayta ochilganda keshdan qaytib chiqardi.
  */
 export function forgetInvitation(code) {
+  // Eslatma: rasm keshlanmaydi, shuning uchun bu yerda faqat kod bo'yicha
+  // yozuvlar tozalanadi.
   const clean = normalizeCode(code)
   if (!clean) return
   cache.delete(clean)
@@ -427,6 +435,94 @@ export async function claimInvitation(code, editKey) {
       headers: { 'X-Edit-Key': editKey || '' },
     })
   } catch (e) {
+    throw networkError(e)
+  }
+  return parse(res)
+}
+
+/* ---- Jamoa albomi: mehmonlar qo'shgan rasmlar -------------------------- */
+
+/** Taklifnoma albomi (rasmlar kichik nusxada qaytadi). */
+export async function fetchInvitationPhotos(code) {
+  const clean = normalizeCode(code)
+  if (!clean) throw Object.assign(new Error('Kod kiritilmagan'), { status: 404 })
+  let res
+  try {
+    res = await request(`/api/invitations/${encodeURIComponent(clean)}/photos/`)
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const err = new Error("Server javob bermadi. Qayta urinib ko'ring.")
+      err.status = 0
+      err.code = 'timeout'
+      throw err
+    }
+    throw networkError(e)
+  }
+  return parse(res)
+}
+
+/** Albomga rasm qo'shish ({ image, thumb } — data URL). */
+export async function uploadInvitationPhoto(code, payload) {
+  const clean = normalizeCode(code)
+  if (!clean) throw Object.assign(new Error('Kod kiritilmagan'), { status: 404 })
+  let res
+  try {
+    res = await request(`/api/invitations/${encodeURIComponent(clean)}/photos/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const err = new Error("Server javob bermadi. Qayta urinib ko'ring.")
+      err.status = 0
+      err.code = 'timeout'
+      throw err
+    }
+    throw networkError(e)
+  }
+  return parse(res)
+}
+
+/** Albomdagi rasmni o'chirish (faqat egasi: token yoki X-Edit-Key). */
+export async function deleteInvitationPhoto(code, id, editKey = '') {
+  const clean = normalizeCode(code)
+  if (!clean) throw Object.assign(new Error('Kod kiritilmagan'), { status: 404 })
+  const headers = editKey ? { 'X-Edit-Key': editKey } : {}
+  let res
+  try {
+    res = await request(
+      `/api/invitations/${encodeURIComponent(clean)}/photos/${encodeURIComponent(id)}/`,
+      { method: 'DELETE', headers },
+    )
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const err = new Error("Server javob bermadi. Qayta urinib ko'ring.")
+      err.status = 0
+      err.code = 'timeout'
+      throw err
+    }
+    throw networkError(e)
+  }
+  if (res.status === 204) return true
+  await parse(res)
+  return false
+}
+
+/** Bitta rasmning to'liq nusxasi (bosilganda yuklanadi). */
+export async function fetchInvitationPhoto(code, id) {
+  const clean = normalizeCode(code)
+  if (!clean) throw Object.assign(new Error('Kod kiritilmagan'), { status: 404 })
+  let res
+  try {
+    res = await request(`/api/invitations/${encodeURIComponent(clean)}/photos/${encodeURIComponent(id)}/`)
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const err = new Error("Server javob bermadi. Qayta urinib ko'ring.")
+      err.status = 0
+      err.code = 'timeout'
+      throw err
+    }
     throw networkError(e)
   }
   return parse(res)

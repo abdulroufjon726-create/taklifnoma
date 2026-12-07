@@ -65,6 +65,20 @@ class Invitation(models.Model):
     # Har bir matn uchun shrift: {"salute": id, "names": id, "from": id, "texts": [id, ...]}
     fonts = models.JSONField(default=dict, blank=True)
 
+    # Taklifnomadagi rasm — data URL ("data:image/jpeg;base64,...") sifatida
+    # saqlanadi: Render'da doimiy disk yo'q, shuning uchun fayl tizimi emas,
+    # baza ishlatiladi. Rasm brauzerda siqiladi (5 MB gacha fayl qabul qilinadi).
+    photo = models.TextField(blank=True, default="")
+    # "top" | "afterNames" | "beforeTexts" | "beforeWhen" | "bottom" | "background"
+    photo_position = models.CharField(max_length=20, default="bottom")
+    # "none" | "sm" | "md" | "lg" | "xl" | "full"
+    photo_round = models.CharField(max_length=10, default="md")
+    photo_size = models.CharField(max_length=10, default="md")
+
+    # Mehmonlar o'z rasmlarini albomga qo'sha oladimi (korxona/jamoa uchun)
+    guest_photos = models.BooleanField(default=False)
+    guest_photo_round = models.CharField(max_length=10, default="full")
+
     # Taklifnoma egasi (Google bilan kirgan foydalanuvchi). Eski taklifnomalarda
     # bo'sh bo'ladi — ular faqat edit_key orqali tahrirlanadi.
     owner = models.ForeignKey(
@@ -91,6 +105,28 @@ class Invitation(models.Model):
         if not self.code:
             self.code = generate_code()
         super().save(*args, **kwargs)
+
+
+class InvitationPhoto(models.Model):
+    """Mehmon (yoki jamoa a'zosi) qo'shgan rasm — kichik jamoa albomi.
+
+    `image` — to'liq nusxa, `thumb` — albomdagi kichik nusxa (ro'yxat tez
+    ochilishi uchun). Ikkalasi ham data URL.
+    """
+
+    invitation = models.ForeignKey(
+        Invitation, on_delete=models.CASCADE, related_name="photos"
+    )
+    image = models.TextField()
+    thumb = models.TextField(blank=True, default="")
+    author = models.CharField(max_length=60, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.invitation_id} · {self.created_at:%Y-%m-%d %H:%M}"
 
 
 class KeepAlivePing(models.Model):

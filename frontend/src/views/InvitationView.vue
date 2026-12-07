@@ -98,6 +98,15 @@
       <LangSwitch />
     </div>
 
+    <!-- Jamoa albomi: mehmonlar rasmlari (korxona / to'y uchun) -->
+    <GuestAlbum
+      v-if="invitation && invitation.guest_photos && !covered"
+      :code="invitation.code"
+      :round="invitation.guest_photo_round || 'full'"
+      :can-manage="canManage"
+      :edit-key="editKey"
+    />
+
     <!-- To'liq ekran (agar avtomatik kirmagan bo'lsa) -->
     <button v-if="!isFullscreen" type="button"
       class="glass absolute top-4 left-1/2 z-20 -translate-x-1/2 rounded-full px-4 py-2 text-sm font-medium text-white/85 transition hover:text-white sm:top-6"
@@ -152,7 +161,10 @@ import InvitationStage from '../components/InvitationStage.vue'
 const RouteMap = defineAsyncComponent(() => import('../components/RouteMap.vue'))
 import AppIcon from '../components/AppIcon.vue'
 import LangSwitch from '../components/LangSwitch.vue'
+import GuestAlbum from '../components/GuestAlbum.vue'
 import { fetchInvitation, getCachedInvitation, shareUrl, copyText } from '../api.js'
+import { getMine } from '../data/mine.js'
+import { auth } from '../auth.js'
 import { prettyCode } from '../data/catalog.js'
 import { useI18n, formatDate } from '../i18n/index.js'
 
@@ -186,6 +198,22 @@ const STAGE_LIVE_AT = 2850
 const COVER_DONE_AT = 3700 // CSS coverOut 3.65s tugagachgina olib tashlaymiz
 
 const pretty = computed(() => prettyCode(route.params.code))
+
+/* ---- Egasimi? Albom rasmlarini o'chirish huquqi --------------------- */
+/* Shu qurilmada saqlangan tahrirlash kaliti (yaratuvchi qurilmasi) —
+   builder'dagi mantiq bilan bir xil: boshqa hisobning kaliti ishlatilmaydi. */
+const localOwnerEntry = computed(() => {
+  const code = invitation.value && invitation.value.code
+  if (!code) return null
+  const entry = getMine(code)
+  if (!entry || !entry.editKey) return null
+  const uid = (auth.user && auth.user.id) || null
+  if (entry.ownerId && entry.ownerId !== uid) return null
+  return entry
+})
+const editKey = computed(() => (localOwnerEntry.value ? localOwnerEntry.value.editKey : ''))
+// Server javobidagi can_manage — kirgan egasi uchun (boshqa qurilmada ham)
+const canManage = computed(() => !!editKey.value || !!(invitation.value && invitation.value.can_manage))
 // Konvert ichidagi qog'ozda yozilgan taklifnoma satri
 const paperDate = computed(() => (invitation.value ? formatDate(invitation.value.event_at) : ''))
 
@@ -227,6 +255,9 @@ async function load() {
   const cached = getCachedInvitation(route.params.code)
   if (cached) {
     applyInvitation(cached)
+    // Rasm doimiy keshda saqlanmaydi (localStorage og'irlashmasin) —
+    // sahifa darhol ochiladi, rasm esa fonda kelib qo'shiladi.
+    refreshPhoto(cached)
     return
   }
 
@@ -242,6 +273,27 @@ async function load() {
       else if (e.code === 'timeout' || e.code === 'network') errorText.value = t('inv.errTimeout')
       else errorText.value = e.message || t('inv.errNet')
     }
+  }
+}
+
+/* Keshda rasm bo'lmasa — uni fonda olib kelamiz (ko'rishlar soni oshmaydi). */
+async function refreshPhoto(data) {
+  if (!data || data.photo) return
+  try {
+    const fresh = await fetchInvitation(data.code, { fresh: true, noView: true })
+    if (!fresh || !fresh.photo) return
+    if (invitation.value && invitation.value.code === fresh.code) {
+      invitation.value = {
+        ...invitation.value,
+        photo: fresh.photo,
+        photo_position: fresh.photo_position,
+        photo_round: fresh.photo_round,
+        photo_size: fresh.photo_size,
+        can_manage: fresh.can_manage,
+      }
+    }
+  } catch {
+    /* rasm keyinroq, sahifa ochilishida keladi */
   }
 }
 

@@ -13,10 +13,18 @@ from rest_framework.exceptions import NotFound
 
 from accounts.auth import user_from_request
 
-from .models import Invitation, KeepAlivePing
-from .serializers import InvitationCreateSerializer, InvitationSerializer
+from .models import Invitation, InvitationPhoto, KeepAlivePing
+from .serializers import (
+    InvitationCreateSerializer,
+    InvitationPhotoCreateSerializer,
+    InvitationPhotoSerializer,
+    InvitationSerializer,
+)
 
 logger = logging.getLogger(__name__)
+
+# Bitta taklifnomadagi mehmon rasmlari chegarasi (albom og'irlashmasin).
+PHOTO_LIMIT = 60
 
 
 @api_view(["GET"])
@@ -116,7 +124,7 @@ def invitation_create(request):
     serializer = InvitationCreateSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     invitation = serializer.save(owner=user)
-    data = dict(InvitationSerializer(invitation).data)
+    data = dict(InvitationSerializer(invitation, context={"request": request}).data)
     # Tahrirlash kaliti faqat yaratuvchiga qaytariladi (GET'da hech qachon)
     data["edit_key"] = invitation.edit_key
     return Response(data, status=status.HTTP_201_CREATED)
@@ -152,12 +160,17 @@ def invitation_detail(request, code):
         serializer = InvitationCreateSerializer(invitation, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(InvitationSerializer(invitation).data)
+        return Response(InvitationSerializer(invitation, context={"request": request}).data)
+
+    # Fon yangilanishi (?noview=1) ko'rishlar sonini oshirmaydi — rasmda
+    # keshni yengillashtirish uchun ishlatiladi.
+    if request.query_params.get("noview") == "1":
+        return Response(InvitationSerializer(invitation, context={"request": request}).data)
 
     # Atomar oshirish: bir vaqtda ochgan mehmonlar hisobni yo'qotmaydi.
     Invitation.objects.filter(pk=invitation.pk).update(views=F("views") + 1)
     invitation.views += 1
-    return Response(InvitationSerializer(invitation).data)
+    return Response(InvitationSerializer(invitation, context={"request": request}).data)
 
 
 @api_view(["GET"])
@@ -190,11 +203,17 @@ def invitation_mine(request):
             "card_anim",
             "texts",
             "fonts",
+            "photo",
+            "photo_position",
+            "photo_round",
+            "photo_size",
+            "guest_photos",
+            "guest_photo_round",
             "views",
             "created_at",
         )[:200]
     )
-    data = InvitationSerializer(items, many=True).data
+    data = InvitationSerializer(items, many=True, context={"request": request}).data
     return Response({"count": len(data), "results": data})
 
 
@@ -235,4 +254,89 @@ def invitation_claim(request, code):
 
     invitation.owner = user
     invitation.save(update_fields=["owner"])
-    return Response(InvitationSerializer(invitation).data)
+    return Response(InvitationSerializer(invitation, context={"request": request}).data)
+
+
+def _invitation_by_code(code):
+    """Kod bo'yicha taklifnoma yoki 404 (faqat shu kod bilan ochiladi)."""
+    normalized = "".join(ch for ch in code.upper() if ch.isalnum())
+    if len(normalized) != 8:
+        raise NotFound("Bunday kodli taklifnoma topilmadi.")
+    try:
+        return Invitation.objects.get(code=normalized)
+    except Invitation.DoesNotExist:
+        raise NotFound("Bunday kodli taklifnoma topilmadi.")
+
+
+@api_view(["GET", "POST"])
+@permission_classes([AllowAny])
+def invitation_photos(request, code):
+    """Jamoa albomi: mehmonlar qo'shgan rasmlar.
+
+    GET  — kichik nusxalar ro'yxati (rasmlar soni bilan).
+    POST — yangi rasm; faqat "mehmonlar rasm qo'sha oladi" yoqilgan bo'lsa.
+    Kodni bilgan har bir mehmon rasm qo'sha oladi — login talab qilinmaydi
+    (jamoa/to'y rasmlari uchun shu kerak).
+    """
+    invitation = _invitation_by_code(code)
+
+    if request.method == "GET":
+        if not invitation.guest_photos:
+            return Response({"enabled": False, "count": 0, "results": []})
+        items = invitation.photos.all()[:PHOTO_LIMIT]
+        return Response(
+            {
+                "enabled": True,
+                "count": invitation.photos.count(),
+                "results": InvitationPhotoSerializer(items, many=True).data,
+            }
+        )
+
+    if not invitation.guest_photos:
+        return Response(
+            {"detail": "Bu taklifnomaga rasm qo'shish yopilgan."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if invitation.photos.count() >= PHOTO_LIMIT:
+        return Response(
+            {"detail": f"Albom to'lgan — {PHOTO_LIMIT} tagacha rasm qo'shish mumkin."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    serializer = InvitationPhotoCreateSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    photo = serializer.save(invitation=invitation)
+    return Response(InvitationPhotoSerializer(photo).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET", "DELETE"])
+@permission_classes([AllowAny])
+def invitation_photo_detail(request, code, pk):
+    """Bitta rasm: to'liq nusxasi (GET) yoki o'chirish (DELETE).
+
+    O'chirish faqat taklifnoma egasi (kirgan foydalanuvchi) yoki
+    tahrirlash kaliti (X-Edit-Key) egasiga ruxsat etiladi — mehmonlar
+    boshqalarning rasmlarini o'chira olmaydi.
+    """
+    invitation = _invitation_by_code(code)
+    try:
+        photo = invitation.photos.get(pk=pk)
+    except InvitationPhoto.DoesNotExist:
+        raise NotFound("Rasm topilmadi.")
+
+    if request.method == "DELETE":
+        user = user_from_request(request)
+        is_owner = bool(user and invitation.owner_id == user.id)
+        if not is_owner:
+            key = request.headers.get("X-Edit-Key", "")
+            if not key or not secrets.compare_digest(key, invitation.edit_key):
+                return Response(
+                    {"detail": "Bu rasmni faqat taklifnoma egasi o'chira oladi."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        photo.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    if not invitation.guest_photos:
+        raise NotFound("Rasm topilmadi.")
+    return Response({"id": photo.id, "author": photo.author, "image": photo.image})
